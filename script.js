@@ -456,4 +456,231 @@ class TodoApp {
         
         cancelBtn.onclick = () => this.render();
     }
+    filterTasks() {
+        if (this.currentView === 'archive') {
+            return this.archivedTasks;
+        }
+        
+        let filtered = [...this.tasks];
+        
+        if (this.selectedDay) {
+            filtered = filtered.filter(task => task.date === this.selectedDay);
+        }
+        
+        if (this.searchQuery) {
+            filtered = filtered.filter(task => 
+                task.title.toLowerCase().includes(this.searchQuery)
+            );
+        }
+        
+        switch(this.currentFilter) {
+            case 'completed':
+                filtered = filtered.filter(task => task.completed);
+                break;
+            case 'active':
+                filtered = filtered.filter(task => !task.completed);
+                break;
+        }
+        
+        return filtered;
+    }
+
+    sortTasks() {
+        if (this.currentView === 'archive') {
+            this.archivedTasks.sort((a, b) => {
+                const dateA = new Date(a.date);
+                const dateB = new Date(b.date);
+                return this.sortAscending ? dateA - dateB : dateB - dateA;
+            });
+        } else {
+            this.tasks.sort((a, b) => {
+                const dateA = new Date(a.date);
+                const dateB = new Date(b.date);
+                return this.sortAscending ? dateA - dateB : dateB - dateA;
+            });
+        }
+    }
+
+    render() {
+        const tasks = this.filterTasks();
+        
+        if (this.currentView === 'archive') {
+            this.renderArchiveView(tasks);
+        } else {
+            this.renderTasksView(tasks);
+        }
+    }
+
+    renderTasksView(tasks) {
+        this.tasksContainer.innerHTML = '';
+        
+        this.addForm.style.display = 'flex';
+        document.querySelector('.controls').style.display = 'flex';
+        
+        if (tasks.length === 0) {
+            let message = 'Задач не найдено';
+            if (this.selectedDay) {
+                const dayName = this.getDayName(this.selectedDay);
+                message = ` Ничего не запланировано`;
+            }
+            this.tasksContainer.innerHTML = `<div style="text-align: center; padding: 40px; color: #868e96;">${message} Добавьте новое задание!</div>`;
+            return;
+        }
+        
+        tasks.forEach(task => {
+            const taskElement = document.createElement('div');
+            taskElement.className = `task-item ${task.completed ? 'completed' : ''}`;
+            taskElement.setAttribute('data-id', task.id);
+            taskElement.setAttribute('draggable', 'true');
+            
+            taskElement.innerHTML = `
+                <input type="checkbox" class="task-item__checkbox" ${task.completed ? 'checked' : ''}>
+                <div class="task-item__content">
+                    <div class="task-item__title">${task.title}</div>
+                    <div class="task-item__date">📅 ${this.formatDateForDisplay(task.date)}</div>
+                </div>
+                <div class="task-item__actions">
+                    <button class="task-item__btn task-item__btn--edit">Редактировать</button>
+                    <button class="task-item__btn task-item__btn--delete">Удалить</button>
+                </div>
+            `;
+            
+            taskElement.addEventListener('dragstart', (e) => {
+                e.dataTransfer.setData('text/plain', task.id);
+                taskElement.classList.add('dragging');
+            });
+            
+            taskElement.addEventListener('dragend', () => {
+                taskElement.classList.remove('dragging');
+            });
+            
+            taskElement.addEventListener('dragover', (e) => {
+                e.preventDefault();
+            });
+            
+            taskElement.addEventListener('drop', (e) => {
+                e.preventDefault();
+                const draggedId = e.dataTransfer.getData('text/plain');
+                const targetId = task.id;
+                
+                if (draggedId === targetId) return;
+                
+                const draggedIndex = this.tasks.findIndex(t => t.id === draggedId);
+                const targetIndex = this.tasks.findIndex(t => t.id === targetId);
+                
+                const [draggedTask] = this.tasks.splice(draggedIndex, 1);
+                this.tasks.splice(targetIndex, 0, draggedTask);
+                
+                this.saveToLocalStorage();
+                this.render();
+            });
+            
+            const checkbox = taskElement.querySelector('.task-item__checkbox');
+            checkbox.addEventListener('change', () => this.toggleTask(task.id));
+            
+            const editBtn = taskElement.querySelector('.task-item__btn--edit');
+            editBtn.addEventListener('click', () => this.editTask(task.id));
+            
+            const deleteBtn = taskElement.querySelector('.task-item__btn--delete');
+            deleteBtn.addEventListener('click', () => this.deleteTask(task.id));
+            
+            this.tasksContainer.appendChild(taskElement);
+        });
+    }
+
+    renderArchiveView(archivedTasks) {
+        this.tasksContainer.innerHTML = '';
+        
+        this.addForm.style.display = 'none';
+        document.querySelector('.controls').style.display = 'none';
+        
+        const archiveHeader = document.createElement('div');
+        archiveHeader.className = 'archive-view';
+        archiveHeader.innerHTML = `
+            <div class="archive-view__title">
+                <h3>📦 архив</h3>
+                ${archivedTasks.length > 0 ? '<button class="archive-view__clear">Очистить архив</button>' : ''}
+            </div>
+        `;
+        this.tasksContainer.appendChild(archiveHeader);
+        
+        if (archivedTasks.length === 0) {
+            this.tasksContainer.innerHTML += '<div style="text-align: center; padding: 40px; color: #868e96;">Архив пуст.</div>';
+            return;
+        }
+        
+        const clearBtn = archiveHeader.querySelector('.archive-view__clear');
+        if (clearBtn) {
+            clearBtn.addEventListener('click', () => this.clearArchive());
+        }
+        
+        archivedTasks.forEach(task => {
+            const taskElement = document.createElement('div');
+            taskElement.className = 'task-item';
+            taskElement.setAttribute('data-id', task.id);
+            
+            taskElement.innerHTML = `
+                <div style="opacity: 0.5; margin-right: 10px;">📦</div>
+                <div class="task-item__content">
+                    <div class="task-item__title">${task.title}</div>
+                    <div class="task-item__date">📅 ${this.formatDateForDisplay(task.date)}</div>
+                </div>
+                <div class="task-item__actions">
+                    <button class="task-item__btn task-item__btn--restore">↩️ Восстановить</button>
+                    <button class="task-item__btn task-item__btn--delete-permanent">🗑️ Удалить</button>
+                </div>
+            `;
+            
+            const restoreBtn = taskElement.querySelector('.task-item__btn--restore');
+            restoreBtn.addEventListener('click', () => this.restoreFromArchive(task.id));
+            
+            const deleteBtn = taskElement.querySelector('.task-item__btn--delete-permanent');
+            deleteBtn.addEventListener('click', () => this.permanentDelete(task.id));
+            
+            this.tasksContainer.appendChild(taskElement);
+        });
+    }
+
+    saveToLocalStorage() {
+        localStorage.setItem('tasks', JSON.stringify(this.tasks));
+        localStorage.setItem('archivedTasks', JSON.stringify(this.archivedTasks));
+        localStorage.setItem('currentWeekStart', this.currentWeekStart);
+    }
+
+    loadFromLocalStorage() {
+        const savedTasks = localStorage.getItem('tasks');
+        const savedArchive = localStorage.getItem('archivedTasks');
+        const savedWeekStart = localStorage.getItem('currentWeekStart');
+        
+        if (savedWeekStart) {
+            this.currentWeekStart = savedWeekStart;
+        }
+        
+        if (savedTasks) {
+            try {
+                this.tasks = JSON.parse(savedTasks);
+            } catch (e) {
+                this.tasks = [];
+            }
+        } else {
+            
+            this.tasks = [
+                { id: '1', title: 'Добавить правки', date: '2026-02-22', completed: false },
+                { id: '2', title: 'Полить цветы', date: '2026-02-23', completed: true },
+                { id: '3', title: 'Созвон', date: '2026-02-24', completed: false },
+                { id: '4', title: 'Отдых', date: '2026-02-26', completed: false },
+                { id: '5', title: 'Выходной', date: '2026-02-28', completed: false }
+            ];
+        }
+        
+        if (savedArchive) {
+            try {
+                this.archivedTasks = JSON.parse(savedArchive);
+            } catch (e) {
+                this.archivedTasks = [];
+            }
+        } else {
+            this.archivedTasks = [];
+        }
+    }
 }
