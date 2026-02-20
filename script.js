@@ -321,4 +321,139 @@ class TodoApp {
         document.body.appendChild(notification);
         setTimeout(() => notification.remove(), 2000);
     }
+    addTask() {
+        const input = document.getElementById('newTaskInput');
+        const dateInput = document.getElementById('newTaskDate');
+        
+        const title = input.value.trim();
+        let date = dateInput.value;
+        
+        if (!title) return;
+        
+        if (!date) {
+            const today = new Date();
+            date = today.toISOString().split('T')[0];
+        }
+        
+        const task = {
+            id: Date.now().toString(),
+            title,
+            date,
+            completed: false,
+            createdAt: new Date().toISOString()
+        };
+        
+        this.tasks.push(task);
+        this.saveToLocalStorage();
+        this.render();
+        
+        input.value = '';
+        dateInput.value = '';
+        
+        this.showNotification('Задача добавлена');
+    }
+
+    deleteTask(id) {
+        const taskIndex = this.tasks.findIndex(task => task.id === id);
+        if (taskIndex !== -1) {
+            const [deletedTask] = this.tasks.splice(taskIndex, 1);
+            this.archivedTasks.push(deletedTask);
+            this.updateArchiveCount();
+            this.saveToLocalStorage();
+            this.render();
+            this.showNotification('Задача отправлена в архив');
+        }
+    }
+
+    restoreFromArchive(id) {
+        const taskIndex = this.archivedTasks.findIndex(task => task.id === id);
+        if (taskIndex !== -1) {
+            const [restoredTask] = this.archivedTasks.splice(taskIndex, 1);
+            this.tasks.push(restoredTask);
+            this.updateArchiveCount();
+            this.saveToLocalStorage();
+            this.render();
+            this.showNotification('Задача восстановлена');
+        }
+    }
+
+    permanentDelete(id) {
+        this.archivedTasks = this.archivedTasks.filter(task => task.id !== id);
+        this.updateArchiveCount();
+        this.saveToLocalStorage();
+        this.render();
+        this.showNotification('Задача удалена');
+    }
+
+    clearArchive() {
+        if (confirm('Удалить навсегда?')) {
+            this.archivedTasks = [];
+            this.updateArchiveCount();
+            this.saveToLocalStorage();
+            this.render();
+            this.showNotification('Архив очищен');
+        }
+    }
+
+    updateArchiveCount() {
+        const archiveEl = document.querySelector('.sidebar__archive');
+        if (archiveEl) {
+            archiveEl.innerHTML = `📦 архив (${this.archivedTasks.length})`;
+        }
+    }
+
+    toggleTask(id) {
+        const task = this.tasks.find(t => t.id === id);
+        if (task) {
+            task.completed = !task.completed;
+            this.saveToLocalStorage();
+            this.render();
+        }
+    }
+
+    editTask(id) {
+        const task = this.tasks.find(t => t.id === id);
+        if (!task) return;
+        
+        const taskElement = document.querySelector(`[data-id="${id}"]`);
+        if (!taskElement) return;
+        
+        taskElement.classList.add('edit-mode');
+        
+        const contentDiv = taskElement.querySelector('.task-item__content');
+        
+        const titleInput = document.createElement('input');
+        titleInput.type = 'text';
+        titleInput.className = 'edit-input';
+        titleInput.value = task.title;
+        
+        const dateInput = document.createElement('input');
+        dateInput.type = 'date';
+        dateInput.className = 'edit-date';
+        dateInput.value = task.date;
+        
+        const saveBtn = document.createElement('button');
+        saveBtn.className = 'task-item__btn task-item__btn--save';
+        saveBtn.textContent = 'Сохранить';
+        
+        const cancelBtn = document.createElement('button');
+        cancelBtn.className = 'task-item__btn task-item__btn--cancel';
+        cancelBtn.textContent = 'Отменить';
+        
+        contentDiv.innerHTML = '';
+        contentDiv.appendChild(titleInput);
+        contentDiv.appendChild(dateInput);
+        contentDiv.appendChild(saveBtn);
+        contentDiv.appendChild(cancelBtn);
+        
+        saveBtn.onclick = () => {
+            task.title = titleInput.value.trim() || task.title;
+            task.date = dateInput.value || task.date;
+            this.saveToLocalStorage();
+            this.render();
+            this.showNotification('Задача обновлена');
+        };
+        
+        cancelBtn.onclick = () => this.render();
+    }
 }
