@@ -684,3 +684,49 @@ class TodoApp {
         }
     }
 }
+const style = document.createElement('style');
+style.textContent = `
+    @keyframes slideIn {
+        from {
+            transform: translateX(100%);
+            opacity: 0;
+        }
+        to {
+            transform: translateX(0);
+            opacity: 1;
+        }
+    }
+    
+    .week-navigation {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 5px !important;
+    }
+    
+    .week-nav-btn {
+        background: none;
+        border: none;
+        font-size: 1.2rem;
+        cursor: pointer;
+        padding: 5px 10px;
+        border-radius: 5px;
+        transition: all 0.3s;
+    }
+    
+    .week-nav-btn:hover {
+        background: rgba(0,0,0,0.1);
+    }
+    
+    .week-range {
+        flex: 1;
+        text-align: center;
+        font-weight: 500;
+    }
+`;
+document.head.appendChild(style);
+
+
+document.addEventListener('DOMContentLoaded', () => {
+    new TodoApp();
+});
