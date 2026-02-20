@@ -107,4 +107,218 @@ class TodoApp {
             }
         });
     }
+    createDOM() {
+        const body = document.body;
+        
+        this.dashboard = document.createElement('div');
+        this.dashboard.className = 'dashboard';
+
+       
+        const header = document.createElement('header');
+        header.className = 'dashboard__header';
+        header.innerHTML = `
+            <h1 class="dashboard__title">daily dashboard</h1>
+            <p class="dashboard__subtitle">organize your day, achieve your goals</p>
+        `;
+
+       
+        const main = document.createElement('main');
+        main.className = 'dashboard__main';
+
+        
+        const sidebar = document.createElement('aside');
+        sidebar.className = 'sidebar';
+        
+        const weekDates = this.getWeekDates();
+        const emojis = ['꩜', '𝜗ৎ', '❀', 'ꕤ', '𐦍', 'ଳ', '✿'];
+        const dayNames = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота'];
+        
+        sidebar.innerHTML = `
+            <div class="week-overview">
+                <h3 class="week-overview__title">ОБЗОР ТЕКУЩЕЙ НЕДЕЛИ</h3>
+                <ul class="todo-list-menu">
+                    <li class="todo-list-menu__item todo-list-menu__item--highlight" data-view="all">📋 TO DO LIST</li>
+                    <li class="todo-list-menu__item week-navigation">
+                        <button class="week-nav-btn prev-week">◀</button>
+                        <span class="week-range">📅 ${this.formatWeekRange()}</span>
+                        <button class="week-nav-btn next-week">▶</button>
+                    </li>
+                    ${weekDates.map((date, index) => `
+                        <li class="todo-list-menu__item day-item" data-view="day" data-date="${date}">
+                            ${emojis[index]} ${dayNames[index]}: ${this.formatDateForDisplay(date)}
+                        </li>
+                    `).join('')}
+                </ul>
+            </div>
+            <div class="sidebar__archive" data-action="archive">📦 архив (${this.archivedTasks.length})</div>
+        `;
+
+        
+        const content = document.createElement('div');
+        content.className = 'content';
+
+        
+        const controls = document.createElement('div');
+        controls.className = 'controls';
+        controls.innerHTML = `
+            <div class="search-box">
+                <input type="text" class="search-box__input" placeholder="🔍 Найти задачу..." id="searchInput">
+            </div>
+            <select class="filter-select" id="filterSelect">
+                <option value="all">Все задачи</option>
+                <option value="completed">Завершенные</option>
+                <option value="active">Активные</option>
+            </select>
+            <button class="sort-btn" id="sortBtn">Сортировать по дате</button>
+        `;
+
+        
+        this.addForm = document.createElement('div');
+        this.addForm.className = 'add-task';
+        this.addForm.innerHTML = `
+            <input type="text" class="add-task__input" placeholder="Новая задача..." id="newTaskInput">
+            <input type="date" class="add-task__date" id="newTaskDate">
+            <button class="add-task__btn" id="addTaskBtn">+ Добавить задачу</button>
+        `;
+
+        
+        this.tasksContainer = document.createElement('div');
+        this.tasksContainer.className = 'tasks-list';
+        this.tasksContainer.id = 'tasksList';
+
+        
+        const footer = document.createElement('footer');
+        footer.className = 'dashboard__footer';
+        footer.innerHTML = 'Daily Dashboard — organize your life';
+
+        
+        content.appendChild(controls);
+        content.appendChild(this.addForm);
+        content.appendChild(this.tasksContainer);
+        
+        main.appendChild(sidebar);
+        main.appendChild(content);
+        
+        this.dashboard.appendChild(header);
+        this.dashboard.appendChild(main);
+        this.dashboard.appendChild(footer);
+        
+        body.appendChild(this.dashboard);
+    }
+
+    attachEvents() {
+        
+        document.getElementById('addTaskBtn').addEventListener('click', () => this.addTask());
+        
+       
+        document.getElementById('searchInput').addEventListener('input', (e) => {
+            this.searchQuery = e.target.value.toLowerCase();
+            this.render();
+        });
+        
+        
+        document.getElementById('filterSelect').addEventListener('change', (e) => {
+            this.currentFilter = e.target.value;
+            this.render();
+        });
+        
+        
+        document.getElementById('sortBtn').addEventListener('click', () => {
+            this.sortAscending = !this.sortAscending;
+            this.sortTasks();
+            this.render();
+            document.getElementById('sortBtn').textContent = 
+                this.sortAscending ? '📅 Sort by date (asc)' : '📅 Sort by date (desc)';
+        });
+        
+        
+        document.getElementById('newTaskInput').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') this.addTask();
+        });
+
+        
+        document.querySelector('.prev-week')?.addEventListener('click', () => {
+            this.changeWeek(-1);
+        });
+
+        document.querySelector('.next-week')?.addEventListener('click', () => {
+            this.changeWeek(1);
+        });
+
+       
+        document.querySelector('[data-view="all"]').addEventListener('click', () => {
+           
+            document.querySelectorAll('.todo-list-menu__item').forEach(i => {
+                i.classList.remove('todo-list-menu__item--highlight');
+            });
+            document.querySelector('[data-view="all"]').classList.add('todo-list-menu__item--highlight');
+            
+            this.currentView = 'tasks';
+            this.currentFilter = 'all';
+            this.searchQuery = '';
+            this.selectedDay = null;
+            
+            document.querySelector('.sidebar__archive').classList.remove('active');
+            this.render();
+            this.showNotification('Просмотр всех задач');
+        });
+
+       
+        document.querySelectorAll('.day-item').forEach(item => {
+            item.addEventListener('click', () => {
+               
+                document.querySelectorAll('.todo-list-menu__item').forEach(i => {
+                    i.classList.remove('todo-list-menu__item--highlight');
+                });
+                item.classList.add('todo-list-menu__item--highlight');
+                
+                const date = item.dataset.date;
+                this.currentView = 'tasks';
+                this.selectedDay = date;
+                this.currentFilter = 'all';
+                
+                document.querySelector('.sidebar__archive').classList.remove('active');
+                this.render();
+                
+                const dayName = this.getDayName(date);
+                this.showNotification(` ${dayName}`);
+            });
+        });
+
+        
+        const archive = document.querySelector('.sidebar__archive');
+        if (archive) {
+            archive.addEventListener('click', () => {
+                this.currentView = 'archive';
+                document.querySelector('.sidebar__archive').classList.add('active');
+                
+                
+                document.querySelectorAll('.todo-list-menu__item').forEach(i => {
+                    i.classList.remove('todo-list-menu__item--highlight');
+                });
+                
+                this.render();
+                this.showNotification('Просмотр архива');
+            });
+        }
+    }
+
+    showNotification(message) {
+        const notification = document.createElement('div');
+        notification.className = 'view-notification';
+        notification.textContent = message;
+        notification.style.cssText = `
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: #49a09d;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 10px;
+            z-index: 1000;
+            animation: slideIn 0.3s ease;
+        `;
+        document.body.appendChild(notification);
+        setTimeout(() => notification.remove(), 2000);
+    }
 }
